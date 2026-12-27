@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>投籃挑戰|免費線上投籃小遊戲</title>
+<meta name="description" content="免費線上投籃小遊戲,手機和電腦都能玩。用搖桿移動、滑動決定角度與力道,挑戰空心球、打板進球,紀錄你的最高連進。">
+<meta name="theme-color" content="#0f1220">
+<meta property="og:type" content="website">
+<meta property="og:title" content="投籃挑戰|免費線上投籃小遊戲">
+<meta property="og:description" content="五條命,越遠分數越高,看你能連進幾顆!">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏀%3C/text%3E%3C/svg%3E">
+<meta name="claude:search" content="手機與電腦都能玩的投籃小遊戲。用搖桿前後移動,在畫面上滑動把球投出,有打板進球、打框、空心入網時網子誇張飛起的效果。五條命,越遠分數越高,紀錄最高連進。類似籃球投籃機、街機投籃遊戲。">
+<style>
+:root{--bg:#0f1220;--surface:#1a1f36;--ink:#f1f3fb;--mute:#9aa3c4;--acc:#ff8a2b;--accInk:#1a0d00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+main{max-width:900px;margin:0 auto;padding:12px 12px 24px}
+h1{font-size:1.4rem;margin:4px 0 8px}
+.hud{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.95rem;color:var(--mute);margin-bottom:8px}
+.hud b{color:var(--ink);font-size:1.15rem;margin-left:4px}
+.wrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid #2c3354}
+canvas{display:block;width:100%;height:auto;touch-action:none;background:#1b2240}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px;background:rgba(10,12,24,.82)}
+#ov h2{margin:0;font-size:2rem}
+#ov p{margin:0;max-width:30em;color:var(--mute)}
+#ov .big{font-size:1.1rem;color:var(--ink)}
+button{padding:13px 28px;font:inherit;font-weight:700;background:var(--acc);color:var(--accInk);border:0;border-radius:10px;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tip{color:var(--mute);font-size:.85rem;margin:10px 2px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>🏀 投籃挑戰</h1>
+<div class="hud"><span>生命<b id="lives"></b></span><span>分數<b id="score">0</b></span><span>連進<b id="streak">0</b></span><span>最佳連進<b id="bs">0</b></span><span>最高分<b id="bh">0</b></span></div>
+<div class="wrap">
+<canvas id="c" width="800" height="450"></canvas>
+<div id="ov"><h2>投籃挑戰</h2><p>左下角搖桿或 ←→ 鍵前後移動;在畫面上往籃框方向「往上滑」投籃:滑動的方向就是出手角度,滑越長力道越大。空心入網、打板進球、擦框進球都算分,越遠分越高。</p><p>5 條命,沒進就扣一條。</p><button id="go" type="button">開始</button></div>
+</div>
+<p class="tip">滑動的方向決定出手角度,滑動的長度決定力道,沒有輔助線,靠手感投!投籃時請避開搖桿區(左下角)。</p>
+</main>
+<script>
+(function(){
+var cv=document.getElementById('c'),cx=cv.getContext('2d'),$=function(i){return document.getElementById(i)};
+var W=800,H=450,G=400,RX=680,RY=200,RF=652,RB=708,BX=714,BT=95,BB=235,R=12,GR=1500;
+var best={score:0,streak:0};
+try{var s0=JSON.parse(localStorage.getItem('hoop2')||'{}');best.score=s0.score||0;best.streak=s0.streak||0}catch(e){}
+function save(){try{localStorage.setItem('hoop2',JSON.stringify(best))}catch(e){}}
+var st='menu',lives=5,score=0,streak=0,px=300,axis=0,keys={},shake=0,msg=null,parts=[],b={},net=[],joy=null,sw=null,shotM=0,waitT=0,flyT=0,last=0;
+for(var r=0;r<5;r++)for(var c=0;c<5;c++){var nx=RX+(c-2)*(14-r*1.8),ny=RY+r*13;net.push({x:nx,y:ny,px:nx,py:ny,r:r,c:c,pin:r===0})}
+function hold(){b={x:px+14,y:345,vx:0,vy:0,px:0,py:0,rot:0,rim:0,board:0,scored:0,done:0}}
+function hud(){$('lives').textContent='🏀'.repeat(Math.max(0,lives));$('score').textContent=score;$('streak').textContent=streak;$('bs').textContent=best.streak;$('bh').textContent=best.score}
+function cl(v,a,z){return v<a?a:v>z?z:v}
+function pt(e){var r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+function vel(dx,dy){var len=Math.hypot(dx,dy)||1,pw=Math.min(len,230);return[dx/len*pw*5,dy/len*pw*5]}
+function say(t,col,life){msg={t:t,col:col,life:life||1.3,max:life||1.3}}
+function burst(n){for(var i=0;i<n;i++){var a=Math.random()*Math.PI*2,sp=150+Math.random()*350;parts.push({x:RX,y:RY+20,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-200,life:1,col:['#ffd23f','#ff8a2b','#fff','#5ee0ff'][i%4]})}}
+function flick(k){net.forEach(function(p){if(p.pin)return;p.py+=k*(26+p.r*13);p.px+=(Math.random()-.5)*k*10})}
+function startGame(){window.__rs=0;lives=5;score=0;streak=0;px=300;parts=[];msg=null;hold();st='ready';$('ov').style.display='none';hud()}
+function shoot(dx,dy){var v=vel(dx,dy);b.vx=v[0];b.vy=v[1];shotM=(RX-px)/60;flyT=0;st='fly'}
+function resolve(){if(b.done)return;b.done=1;if(!b.scored){lives--;streak=0;var t=b.rim&&b.board?'打板又打框,沒進':b.rim?'打框沒進':b.board?'打板沒進':'三不沾!';say(t,'#ff6b6b')}hud();st='wait';waitT=lives<=0?1.1:.9}
+function endGame(){st='over';if(score>best.score)best.score=score;save();hud();var o=$('ov');o.style.display='flex';o.innerHTML='<h2>遊戲結束</h2><p class="big">得分 '+score+'</p><p>本局最佳連進 '+(window.__rs||0)+' 顆 · 紀錄最高連進 '+best.streak+' 顆 · 最高分 '+best.score+'</p><button id="go" type="button">再玩一次</button>'; $('go').addEventListener('click',startGame)}
+function stepBall(h){
+ b.px=b.x;b.py=b.y;
+ b.vy+=GR*h;b.x+=b.vx*h;b.y+=b.vy*h;b.rot+=b.vx*h*.03;
+ if(b.vx>0&&b.x+R>BX&&b.x-R<BX+10&&b.y>BT&&b.y<BB){b.x=BX-R;b.vx=-b.vx*.55;b.vy*=.92;b.board=1;shake=Math.max(shake,4)}
+ [RF,RB].forEach(function(ex){var dx=b.x-ex,dy=b.y-RY,d=Math.hypot(dx,dy),m=R+4;if(d<m&&d>0){var nx=dx/d,ny=dy/d;b.x=ex+nx*m;b.y=RY+ny*m;var vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=1.55*vn*nx;b.vy-=1.55*vn*ny;b.vx*=.97;b.rim=1;shake=Math.max(shake,3)}}});
+ if(!b.scored&&b.py<RY&&b.y>=RY&&b.vy>0&&b.x>RF+2&&b.x<RB-2){b.scored=1;var sw_=!b.rim&&!b.board,bonus=sw_?2:b.board?1:0,pts=Math.max(1,Math.round(shotM*1.5))+bonus;score+=pts;streak++;window.__rs=Math.max(window.__rs||0,streak);if(streak>best.streak)best.streak=streak;if(score>best.score)best.score=score;save();if(sw_){flick(1.5);burst(36);shake=16;say('空心!! SWISH +'+pts,'#ffd23f',1.6)}else{flick(.6);burst(14);shake=7;say((b.board?'打板進球 +':'擦框進球 +')+pts,'#7dff9b',1.3)}hud()}
+ if(b.y+R>=G&&b.vy>0){b.y=G-R;b.vy=-b.vy*.45;b.vx*=.8;if(!b.done&&st==='fly')resolve()}
+ if(b.x<-40||b.x>W+40){if(st==='fly')resolve()}
+}
+function netStep(){net.forEach(function(p){if(p.pin)return;var vx=(p.x-p.px)*.98,vy=(p.y-p.py)*.98;p.px=p.x;p.py=p.y;p.x+=vx;p.y+=vy+.42});for(var it=0;it<5;it++){for(var i=0;i<net.length;i++){var p=net[i];if(p.r<4)link(p,net[i+5],13);if(p.c<4)link(p,net[i+1],14-p.r*1.8)}}}
+function link(a,z,rest){var dx=z.x-a.x,dy=z.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-rest)/d,wa=a.pin?0:1,wz=z.pin?0:1,t=wa+wz;if(!t)return;a.x+=dx*f*wa/t;a.y+=dy*f*wa/t;z.x-=dx*f*wz/t;z.y-=dy*f*wz/t}
+function netBall(){if(b.x<RF-10||b.x>RB+10||b.y<RY-12||b.y>RY+90)return;net.forEach(function(p){if(p.pin)return;var dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy),m=R+4;if(d<m&&d>0){p.x=b.x+dx/d*m;p.y=b.y+dy/d*m}})}
+function update(dt){var ka=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),ax=joy?axis:ka;if(st==='ready'||st==='fly'||st==='wait'){px=cl(px+ax*230*dt,90,570)}if(st==='ready'){b.x=px+14;b.y=345}if(st==='fly'||st==='wait'){for(var i=0;i<4;i++){stepBall(dt/4);netBall()}if(st==='fly'){flyT+=dt;if(flyT>6)resolve()}else{waitT-=dt;if(waitT<=0){if(lives<=0)endGame();else{hold();st='ready'}}}}netStep();parts.forEach(function(p){p.vy+=900*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt*.9});parts=parts.filter(function(p){return p.life>0});if(msg){msg.life-=dt;if(msg.life<=0)msg=null}shake=Math.max(0,shake-dt*40)}
+function draw(){cx.save();if(shake>0)cx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);var g=cx.createLinearGradient(0,0,0,G);g.addColorStop(0,'#141a38');g.addColorStop(1,'#3a2552');cx.fillStyle=g;cx.fillRect(-20,-20,W+40,G+20);cx.fillStyle='#b9763a';cx.fillRect(-20,G,W+40,H-G+20);cx.fillStyle='#d99a56';cx.fillRect(-20,G,W+40,6);cx.strokeStyle='rgba(255,255,255,.35)';cx.lineWidth=2;cx.beginPath();cx.moveTo(-20,G+40);cx.lineTo(W+20,G+40);cx.stroke();for(var m=2;m<=9;m++){var mx=RX-m*60;if(mx>0){cx.fillStyle='rgba(255,255,255,.5)';cx.font='11px sans-serif';cx.textAlign='center';cx.fillText(m+'m',mx,G+22)}}cx.fillStyle='#8890b5';cx.fillRect(BX+8,BB-10,W,10);cx.fillStyle='rgba(255,255,255,.9)';cx.fillRect(BX-2,BT,12,BB-BT);cx.strokeStyle='#ff5a3c';cx.lineWidth=2;cx.strokeRect(BX-18,RY-48,18,40);cx.strokeStyle='rgba(255,255,255,.9)';cx.lineWidth=1.6;cx.beginPath();net.forEach(function(p,i){if(p.r<4){cx.moveTo(p.x,p.y);cx.lineTo(net[i+5].x,net[i+5].y)}if(p.c<4&&p.r>0){cx.moveTo(p.x,p.y);cx.lineTo(net[i+1].x,net[i+1].y)}if(p.r<4&&p.c<4){cx.moveTo(p.x,p.y);cx.lineTo(net[i+6].x,net[i+6].y)}});cx.stroke();if(st==='ready'&&sw){cx.strokeStyle='rgba(255,255,255,.55)';cx.lineWidth=7;cx.lineCap='round';cx.beginPath();cx.moveTo(sw.x0,sw.y0);cx.lineTo(sw.x,sw.y);cx.stroke()}cx.fillStyle='rgba(0,0,0,.25)';cx.beginPath();cx.ellipse(px,G+4,24,6,0,0,7);cx.fill();cx.strokeStyle='#f1f3fb';cx.lineWidth=5;cx.lineCap='round';cx.beginPath();cx.moveTo(px,328);cx.lineTo(px,370);cx.moveTo(px,370);cx.lineTo(px-10,G);cx.moveTo(px,370);cx.lineTo(px+10,G);cx.moveTo(px,336);cx.lineTo(st==='ready'?px+14:px+10,st==='ready'?345:322);cx.stroke();cx.fillStyle='#f1f3fb';cx.beginPath();cx.arc(px,316,11,0,7);cx.fill();if(st==='ready'||st==='fly'){cx.fillStyle='rgba(255,255,255,.8)';cx.font='bold 13px sans-serif';cx.textAlign='center';cx.fillText(((RX-px)/60).toFixed(1)+' m',px,296)}cx.save();cx.translate(b.x,b.y);cx.rotate(b.rot||0);cx.fillStyle='#e8772e';cx.beginPath();cx.arc(0,0,R,0,7);cx.fill();cx.strokeStyle='#6b2e0c';cx.lineWidth=1.5;cx.stroke();cx.beginPath();cx.moveTo(-R,0);cx.lineTo(R,0);cx.moveTo(0,-R);cx.lineTo(0,R);cx.stroke();cx.restore();cx.strokeStyle='#ff4b3a';cx.lineWidth=5;cx.beginPath();cx.moveTo(RF,RY);cx.lineTo(RB,RY);cx.stroke();cx.fillStyle='#ff4b3a';cx.beginPath();cx.arc(RF,RY,4,0,7);cx.arc(RB,RY,4,0,7);cx.fill();parts.forEach(function(p){cx.globalAlpha=Math.max(0,p.life);cx.fillStyle=p.col;cx.fillRect(p.x,p.y,5,5)});cx.globalAlpha=1;if(msg){var k=1+Math.sin(Math.min(1,(msg.max-msg.life)*6)*Math.PI/2)*.25;cx.save();cx.translate(W/2,110);cx.scale(k,k);cx.globalAlpha=Math.min(1,msg.life*2);cx.font='800 44px "Noto Sans TC",sans-serif';cx.textAlign='center';cx.lineWidth=7;cx.strokeStyle='rgba(0,0,0,.6)';cx.strokeText(msg.t,0,0);cx.fillStyle=msg.col;cx.fillText(msg.t,0,0);cx.restore()}if(st==='ready'||st==='fly'||st==='wait'){var jx=axis*40;cx.globalAlpha=.35;cx.fillStyle='#fff';cx.beginPath();cx.arc(95,370,50,0,7);cx.fill();cx.globalAlpha=.8;cx.fillStyle='#ff8a2b';cx.beginPath();cx.arc(95+(joy?jx:0),370,22,0,7);cx.fill();cx.globalAlpha=.9;cx.fillStyle='#fff';cx.font='14px sans-serif';cx.textAlign='center';cx.fillText('◀   ▶',95,330);cx.globalAlpha=1}cx.restore()}
+cv.addEventListener('pointerdown',function(e){if(st==='menu'||st==='over')return;var p=pt(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}if(p.x<210&&p.y>260&&!joy){joy={id:e.pointerId};axis=cl((p.x-95)/45,-1,1)}else if(!sw&&st==='ready'){sw={id:e.pointerId,x0:p.x,y0:p.y,x:p.x,y:p.y}}});
+cv.addEventListener('pointermove',function(e){var p=pt(e);if(joy&&e.pointerId===joy.id)axis=cl((p.x-95)/45,-1,1);else if(sw&&e.pointerId===sw.id){sw.x=p.x;sw.y=p.y}});
+function up(e){if(joy&&e.pointerId===joy.id){joy=null;axis=0}else if(sw&&e.pointerId===sw.id){var p=pt(e),dx=p.x-sw.x0,dy=p.y-sw.y0;sw=null;if(st==='ready'&&dy<-25&&Math.hypot(dx,dy)>40)shoot(dx,dy)}}cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){if(joy&&e.pointerId===joy.id){joy=null;axis=0}if(sw&&e.pointerId===sw.id)sw=null});window.addEventListener('keydown',function(e){keys[e.key]=true;if(e.key.indexOf('Arrow')===0)e.preventDefault()});window.addEventListener('keyup',function(e){keys[e.key]=false});$('go').addEventListener('click',startGame);function frame(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(frame)}hold();hud();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
